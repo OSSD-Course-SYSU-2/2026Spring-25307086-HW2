@@ -16,6 +16,34 @@ interface Shop {
   rawDistance?: number;
 }
 
+class ShopDataSource implements IDataSource {
+  private shops: Shop[] = [];
+  private listeners: Set<DataChangeListener> = new Set<DataChangeListener>();
+
+  totalCount(): number {
+    return this.shops.length;
+  }
+
+  getData(index: number): Shop {
+    return this.shops[index];
+  }
+
+  registerDataChangeListener(listener: DataChangeListener): void {
+    this.listeners.add(listener);
+  }
+
+  unregisterDataChangeListener(listener: DataChangeListener): void {
+    this.listeners.delete(listener);
+  }
+
+  reload(shops: Shop[]): void {
+    this.shops = shops;
+    this.listeners.forEach((listener: DataChangeListener) => {
+      listener.onDataReloaded();
+    });
+  }
+}
+
 interface WeatherNow {
   text: string;
 }
@@ -88,6 +116,7 @@ struct Index {
 
   @StorageLink('MyShopsData') shopsJson: string = '';
   @State shops: Shop[] = [];
+  private shopDataSource: ShopDataSource = new ShopDataSource();
 
   aboutToAppear(): void {
     try {
@@ -111,6 +140,7 @@ struct Index {
       this.shops = defaultShops;
     }
 
+    this.shopDataSource.reload(this.shops);
     setTimeout(() => {
       this.fetchEnvironmentData();
     }, 500);
@@ -179,6 +209,7 @@ struct Index {
     });
 
     this.shops = [...updatedShops];
+    this.shopDataSource.reload(this.shops);
 
     let httpRequest = http.createHttp();
     let url: string = `https://devapi.qweather.com/v7/weather/now?location=${longitude},${latitude}&key=${this.apiKey}`;
@@ -203,6 +234,7 @@ struct Index {
   }
 
   syncDataToStorage(): void {
+    this.shopDataSource.reload(this.shops);
     this.shopsJson = JSON.stringify(this.shops);
   }
 
@@ -530,7 +562,7 @@ struct Index {
       }.width('100%').padding(20)
 
       List({ space: 10 }) {
-        ForEach(this.shops, (item: Shop, index: number) => {
+        LazyForEach(this.shopDataSource, (item: Shop, index: number) => {
           ListItem() {
             Row() {
               Column() {
@@ -551,7 +583,7 @@ struct Index {
             .width('100%').padding(15).backgroundColor(Color.White).borderRadius(12)
             .onClick(() => { this.editingIndex = index; this.isShowSheet = true; })
           }.swipeAction({ end: this.DeleteButton(index) })
-        })
+        }, (item: Shop, index: number) => `${index}:${JSON.stringify(item)}`)
       }.padding({ left: 20, right: 20, bottom: 10 }).layoutWeight(1)
     }
     .width('100%').height('100%')
